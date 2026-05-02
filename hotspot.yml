@@ -1,0 +1,82 @@
+- name: CONFIGURATION DU HOTSPOT SUR MIKROTIK
+  hosts: mikrotik
+  gather_facts: false
+  connection: ssh
+
+
+  tasks:
+
+    - name: NOM DU ROUTEUR
+      community.routeros.command:
+        commands:
+          - /system identify set mane=mikrotik_BTP
+
+    - name: CREATION DES BRIDGE
+      community.routeros.command:
+        commands:
+          - /interface bridge add name=Br1_BTP
+          - /interface bridge add name=Br2_CLI
+    - name: AJOUT DES PORTS DANS LES BRIDGES
+      community.routeros.command:
+        commands:
+          - /interface bridge port add bridge=Br1_BTP interface=ether3
+          - /interface bridge port add bridge=Br2_CLI interface=ether4
+    - name: ADRESSAGE DES BRIDGES
+      community.routeros.command:
+        commands:
+          - /ip address add address=172.16.11.1/24 interface=Br1_BTP
+          - /ip address add address=11.11.11.1/16 interface=Br2_CLI
+    - name: ADRESSAGE DE ether2
+      community.routeros.command:
+        commands:  
+          -  /ip address add address=192.168.11.1/24 interface=ether2
+    - name: CREATION DES POOL D'ADRESSE
+      community.routeros.command:
+        commands: 
+          - /ip pool add name=PO_BTP ranges=172.16.11.10-172.16.11.170
+          - /ip pool add name=PO_CLI ranges=11.11.11.10-11.11.11.150
+          - /ip pool add name=PO_LAN ranges=192.168.11.10-192.168.11.200
+    - name: CONFIGURATION DU DHCP CLIENT
+      community.routeros.command:
+        commands: 
+          - /ip dhcp-client add interface=ether1 disable=no
+    - name: CREATION DES SERVEURS DHCP
+      community.routeros.command:
+        commands:   
+          - /ip dhcp-server add name=SDH_BTP interface=Br1_BTP address-pool=PO_BTP disable=no
+          - /ip dhcp-server add name=SDH_CLI interface=Br2_CLI address-pool=PO_CLI disable=no
+          - /ip dhcp-server add name=SDH_LAN interface=ether2 address-pool=PO_LAN disable=no
+    - name: CONFIGURATION DES SERVEURS DHCP
+      community.routeros.command:
+        commands:                 
+          - /ip dhcp-server network add address=172.16.11.0/24 gateway=172.16.11.1 dns-server=8.8.8.8,8.8.4.4
+          - /ip dhcp-server network add address=11.11.0.0/16 gateway=11.11.11.1 dns-server=8.8.8.8,8.8.4.4
+          - /ip dhcp-server network add address=192.168.11.0/24 gateway=192.168.11.1 dns-server=8.8.8.8,8.8.4.4
+    - name: CREATION DES PROFILES
+      community.routeros.command:
+        commands: 
+          - /ip hotspot profile add name=PROFILE_BTP hotspot-address=172.16.11.1 dns-name=connect_BTP.net use-radius=yes
+          - /ip hotspot profile add name=PROFILE_CLI hotspot-address=11.11.11.1 dns-name=connect_CLI.net use-radius=yes
+    - name: ACTIVATION DU HOTSPOT OU CREATION DES SERVEUR HOTSPOT
+      community.routeros.command:
+        commands:         
+          - /ip hotspot add name-SRV_BTP interface=Br1_BTP address-pool=PO_BTP profile=PROFILE_BTP          
+          - /ip hotspot add name=SRV_CLI interface=Br2_CLI adress-pool=PO_CLI profile=PROFILE_CLI
+    - name: REGLE NAT POUR INTERNET
+      community.routeros.command:
+        commands: 
+          - /ip firewall nat add chain=srcnat out-interface=ether1 action=masquerade
+    - name: CREATION DES UTILISATEUR
+      community.routeros.command:
+        commands:                   
+          - /ip hotspot user add name=user_btp password=0123456789 server=SRV_BTP
+          - /ip hotspot user add name=user_cli password=0123456789 server=SRV_CLI
+    - name: CONFIGURATION DU SERVEUR RADIUS
+      community.routeros.command:
+        commands: 
+          - /radius add service=hotspot address=127.0.0.1 secret=emmanuel@51  
+          - /radius incoming set accept=yes port=3099
+    - name: CONFIGURATION DU SERVEUR DNS
+      community.routeros.command:
+        commands:
+          - /ip dns set servers=8.8.8.8 allow-remote-requests=yes             
